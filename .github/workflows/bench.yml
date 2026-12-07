@@ -1,0 +1,42 @@
+name: Benchmark
+on:
+  workflow_dispatch:
+  push:
+    branches:
+    - bench/batched-udp-send
+jobs:
+  bench:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        path: branch
+    - uses: actions/checkout@v4
+      with:
+        repository: paullouisageneau/libjuice
+        ref: master
+        path: master
+    - if: runner.os == 'Windows'
+      uses: ilammy/msvc-dev-cmd@v1
+    - name: system
+      run: |
+        case "$RUNNER_OS" in
+          Linux) cpu=$(lscpu | sed -n 's/^Model name: *//p'); cores=$(nproc); os="$(uname -sr)" ;;
+          macOS) cpu=$(sysctl -n machdep.cpu.brand_string); cores=$(sysctl -n hw.ncpu); os="macOS $(sw_vers -productVersion)" ;;
+          Windows) cpu=$(powershell -NoProfile -Command "(Get-CimInstance Win32_Processor).Name"); cores=$NUMBER_OF_PROCESSORS; os=$(powershell -NoProfile -Command "(Get-CimInstance Win32_OperatingSystem).Caption + ' ' + (Get-CimInstance Win32_OperatingSystem).Version") ;;
+        esac
+        {
+          echo "### ${{ matrix.os }}"
+          echo
+          echo "$os, $cpu, $cores logical cores. Loopback, sender and receiver agents in poll mode in the same process, batches of 32 datagrams, median of 5 runs of 2 s."
+          echo
+        } >> "$GITHUB_STEP_SUMMARY"
+    - name: benchmark
+      run: branch/bench/run.sh master | tee -a "$GITHUB_STEP_SUMMARY"
